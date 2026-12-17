@@ -1,0 +1,163 @@
+
+# PRACTICAL 4: AUTOENCODER FOR ANOMALY DETECTION
+
+# Step 1: Import required libraries
+import tensorflow as tf
+import numpy as np
+import matplotlib.pyplot as plt
+
+print("TensorFlow version:", tf.__version__)
+
+
+# Step 2: Load the MNIST dataset
+(x_train, y_train), (x_test, y_test) = tf.keras.datasets.mnist.load_data()
+
+print("Training data:", x_train.shape)
+print("Testing data:", x_test.shape)
+
+
+# Step 3: Preprocess the data
+# Normalize pixel values between 0 and 1
+x_train = x_train.astype("float32") / 255.0
+x_test = x_test.astype("float32") / 255.0
+
+# Flatten images from 28x28 into 784 values
+x_train = x_train.reshape(-1, 784)
+x_test = x_test.reshape(-1, 784)
+
+# Use only digit 0 as normal training data
+x_train_normal = x_train[y_train == 0]
+
+# Mark digit 0 as normal (0), all other digits as anomalies (1)
+y_test_anomaly = (y_test != 0).astype(int)
+
+print("Normal training samples:", x_train_normal.shape)
+
+
+# Step 4: Build the Autoencoder model
+input_layer = tf.keras.layers.Input(shape=(784,))
+
+# Encoder
+encoded = tf.keras.layers.Dense(128, activation='relu')(input_layer)
+encoded = tf.keras.layers.Dense(64, activation='relu')(encoded)
+encoded = tf.keras.layers.Dense(32, activation='relu')(encoded)
+
+# Decoder
+decoded = tf.keras.layers.Dense(64, activation='relu')(encoded)
+decoded = tf.keras.layers.Dense(128, activation='relu')(decoded)
+decoded = tf.keras.layers.Dense(784, activation='sigmoid')(decoded)
+
+# Create Autoencoder
+autoencoder = tf.keras.Model(input_layer, decoded)
+
+autoencoder.summary()
+
+
+# Step 5: Compile the Autoencoder
+autoencoder.compile(
+    optimizer='adam',
+    loss='mse',
+    metrics=['mae']
+)
+
+print("Autoencoder compiled successfully!")
+
+
+# Step 6: Train the Autoencoder
+history = autoencoder.fit(
+    x_train_normal,
+    x_train_normal,
+    epochs=10,
+    batch_size=256,
+    validation_split=0.1,
+    shuffle=True
+)
+
+
+# Step 7: Reconstruct test data and calculate reconstruction error
+reconstructed = autoencoder.predict(x_test)
+
+# Calculate Mean Squared Error for each image
+reconstruction_error = np.mean(
+    np.square(x_test - reconstructed),
+    axis=1
+)
+
+# Set threshold using the 95th percentile of training errors
+train_reconstructed = autoencoder.predict(x_train_normal)
+
+train_error = np.mean(
+    np.square(x_train_normal - train_reconstructed),
+    axis=1
+)
+
+threshold = np.percentile(train_error, 95)
+
+# Predict anomalies
+y_pred_anomaly = (reconstruction_error > threshold).astype(int)
+
+print("Reconstruction threshold:", threshold)
+
+
+# Step 8: Evaluate anomaly detection
+accuracy = np.mean(y_pred_anomaly == y_test_anomaly)
+
+print("Anomaly Detection Accuracy:", accuracy * 100, "%")
+
+# Calculate precision and recall
+true_positive = np.sum((y_pred_anomaly == 1) & (y_test_anomaly == 1))
+false_positive = np.sum((y_pred_anomaly == 1) & (y_test_anomaly == 0))
+false_negative = np.sum((y_pred_anomaly == 0) & (y_test_anomaly == 1))
+
+precision = true_positive / (true_positive + false_positive + 1e-10)
+recall = true_positive / (true_positive + false_negative + 1e-10)
+
+print("Precision:", precision)
+print("Recall:", recall)
+
+
+# Step 9: Plot training and validation loss
+plt.figure(figsize=(8, 5))
+plt.plot(history.history['loss'], label='Training Loss')
+plt.plot(history.history['val_loss'], label='Validation Loss')
+plt.title("Autoencoder Training and Validation Loss")
+plt.xlabel("Epochs")
+plt.ylabel("MSE Loss")
+plt.legend()
+plt.show()
+
+
+# Step 10: Display original and reconstructed images
+plt.figure(figsize=(10, 4))
+
+for i in range(5):
+    # Original image
+    plt.subplot(2, 5, i + 1)
+    plt.imshow(x_test[i].reshape(28, 28), cmap='gray')
+    plt.title("Original")
+    plt.axis('off')
+
+    # Reconstructed image
+    plt.subplot(2, 5, i + 6)
+    plt.imshow(reconstructed[i].reshape(28, 28), cmap='gray')
+    plt.title("Reconstructed")
+    plt.axis('off')
+
+plt.tight_layout()
+plt.show()
+
+
+# Step 11: Display anomaly detection results
+plt.figure(figsize=(8, 5))
+plt.hist(reconstruction_error[y_test_anomaly == 0],
+         bins=50, alpha=0.6, label='Normal (Digit 0)')
+plt.hist(reconstruction_error[y_test_anomaly == 1],
+         bins=50, alpha=0.6, label='Anomaly (Digits 1-9)')
+plt.axvline(threshold, linestyle='--', label='Threshold')
+plt.title("Reconstruction Error Distribution")
+plt.xlabel("Reconstruction Error")
+plt.ylabel("Number of Images")
+plt.legend()
+plt.show()
+
+print("Anomaly detection completed successfully!")
