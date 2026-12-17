@@ -1,0 +1,218 @@
+
+# PRACTICAL 5: IMPLEMENTATION OF CBOW MODEL
+
+# STEP 1: Import required libraries
+import numpy as np
+import matplotlib.pyplot as plt
+import re
+
+# STEP 2: Prepare the dataset
+sentences = """We are about to study the idea of a computational process.
+Computational processes are abstract beings that inhabit computers.
+As they evolve, processes manipulate other abstract things called data.
+The evolution of a process is directed by a pattern of rules
+called a program. People create programs to direct processes. In effect,
+we conjure the spirits of the computer with our spells."""
+
+# STEP 3: Preprocess the text
+
+# Remove special characters
+sentences = re.sub('[^A-Za-z0-9]+', ' ', sentences)
+
+# Remove one-letter words
+sentences = re.sub(r'(?:^| )\w(?:$| )', ' ', sentences).strip()
+
+# Convert text to lowercase
+sentences = sentences.lower()
+
+# Split text into words
+words = sentences.split()
+
+# Create vocabulary
+vocab = set(words)
+
+# STEP 4: Define model parameters
+vocab_size = len(vocab)
+embed_dim = 10
+context_size = 2
+
+print("Vocabulary Size:", vocab_size)
+print("Embedding Dimension:", embed_dim)
+print("Context Size:", context_size)
+
+# STEP 5: Create word-to-index mappings
+word_to_ix = {word: i for i, word in enumerate(vocab)}
+ix_to_word = {i: word for i, word in enumerate(vocab)}
+
+# STEP 6: Generate context-target training data
+data = []
+
+for i in range(context_size, len(words) - context_size):
+    context = [
+        words[i - 2],
+        words[i - 1],
+        words[i + 1],
+        words[i + 2]
+    ]
+
+    target = words[i]
+    data.append((context, target))
+
+print("\nFirst five training examples:")
+print(data[:5])
+
+# STEP 7: Initialize word embeddings
+embeddings = np.random.random_sample((vocab_size, embed_dim))
+
+# STEP 8: Define linear function
+def linear(m, theta):
+    return m.dot(theta)
+
+# STEP 9: Define log softmax function
+def log_softmax(x):
+    x = x - np.max(x, axis=-1, keepdims=True)
+    e_x = np.exp(x)
+    return np.log(e_x / np.sum(e_x, axis=-1, keepdims=True))
+
+# STEP 10: Define Negative Log Likelihood Loss
+def NLLLoss(logs, targets):
+    out = logs[np.arange(len(targets)), targets]
+    return -out.sum() / len(out)
+
+# STEP 11: Define gradient calculation
+def log_softmax_crossentropy_with_logits(logits, target):
+    out = np.zeros_like(logits)
+    out[np.arange(len(logits)), target] = 1
+
+    shifted_logits = logits - np.max(
+        logits, axis=-1, keepdims=True
+    )
+    exp_logits = np.exp(shifted_logits)
+
+    softmax = exp_logits / np.sum(
+        exp_logits, axis=-1, keepdims=True
+    )
+
+    return (softmax - out) / logits.shape[0]
+
+# STEP 12: Define forward propagation
+def forward(context_idxs, theta):
+    m = embeddings[context_idxs].reshape(1, -1)
+    n = linear(m, theta)
+    o = log_softmax(n)
+
+    return m, n, o
+
+# STEP 13: Define backward propagation
+def backward(preds, theta, target_idxs):
+    m, n, o = preds
+
+    dlog = log_softmax_crossentropy_with_logits(
+        n, target_idxs
+    )
+
+    dw = m.T.dot(dlog)
+
+    return dw
+
+# STEP 14: Define optimization function
+def optimize(theta, grad, lr=0.03):
+    theta -= grad * lr
+    return theta
+
+# STEP 15: Initialize output weights
+theta = np.random.uniform(
+    -1, 1,
+    (2 * context_size * embed_dim, vocab_size)
+)
+
+# STEP 16: Train the CBOW model
+epoch_losses = []
+
+for epoch in range(80):
+
+    losses = []
+
+    for context, target in data:
+
+        # Convert context words into indexes
+        context_idxs = np.array([
+            word_to_ix[w] for w in context
+        ])
+
+        # Forward propagation
+        preds = forward(context_idxs, theta)
+
+        # Convert target word into index
+        target_idxs = np.array([
+            word_to_ix[target]
+        ])
+
+        # Calculate loss
+        loss = NLLLoss(preds[-1], target_idxs)
+        losses.append(loss)
+
+        # Backward propagation
+        grad = backward(preds, theta, target_idxs)
+
+        # Update weights
+        theta = optimize(theta, grad, lr=0.03)
+
+    # Store average loss for this epoch
+    epoch_losses.append(np.mean(losses))
+
+print("\nCBOW Model Training Completed!")
+
+# STEP 17: Plot epoch-wise loss
+plt.figure(figsize=(8, 5))
+plt.plot(range(1, 81), epoch_losses)
+plt.title("Epoch vs Loss")
+plt.xlabel("Epochs")
+plt.ylabel("Loss")
+plt.grid(True)
+plt.show()
+
+# STEP 18: Define prediction function
+def predict(context_words):
+
+    context_idxs = np.array([
+        word_to_ix[w] for w in context_words
+    ])
+
+    preds = forward(context_idxs, theta)
+
+    predicted_word = ix_to_word[
+        np.argmax(preds[-1])
+    ]
+
+    return predicted_word
+
+# STEP 19: Predict a target word
+test_context = ['we', 'are', 'to', 'study']
+
+print("\nContext Words:", test_context)
+print("Predicted Word:", predict(test_context))
+
+# STEP 20: Calculate model accuracy
+def accuracy():
+
+    wrong = 0
+
+    for context, target in data:
+
+        if predict(context) != target:
+            wrong += 1
+
+    acc = 1 - (wrong / len(data))
+
+    return acc
+
+print("\nModel Accuracy:", accuracy() * 100, "%")
+
+# STEP 21: Test another context
+print(
+    "\nPrediction for another context:",
+    predict(['processes', 'manipulate', 'things', 'study'])
+)
+
+print("\nPractical 5 Completed Successfully!")

@@ -1,0 +1,189 @@
+
+# PRACTICAL 6: TRANSFER LEARNING USING VGG16
+
+# STEP 1: Import required libraries
+import tensorflow as tf
+from tensorflow import keras
+
+from tensorflow.keras.applications import VGG16
+from tensorflow.keras.models import Model
+from tensorflow.keras.layers import Dense, Flatten, Dropout
+from tensorflow.keras.optimizers import Adam
+
+from tensorflow.keras.utils import to_categorical
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+print("TensorFlow Version:", tf.__version__)
+
+# STEP 2: Load CIFAR-10 dataset
+(x_train, y_train), (x_test, y_test) = (
+    keras.datasets.cifar10.load_data()
+)
+
+# CIFAR-10 class labels
+labels = [
+    'airplane', 'automobile', 'bird', 'cat', 'deer',
+    'dog', 'frog', 'horse', 'ship', 'truck'
+]
+
+print("Training Images:", x_train.shape)
+print("Testing Images:", x_test.shape)
+
+# STEP 3: Preprocess the images
+
+# Normalize pixel values between 0 and 1
+x_train = x_train.astype('float32') / 255.0
+x_test = x_test.astype('float32') / 255.0
+
+# Convert labels into one-hot encoding
+y_train = to_categorical(y_train, num_classes=10)
+y_test = to_categorical(y_test, num_classes=10)
+
+print("Image preprocessing completed!")
+
+# STEP 4: Load pre-trained VGG16 model
+base_model = VGG16(
+    weights='imagenet',
+    include_top=False,
+    input_shape=(32, 32, 3)
+)
+
+print("VGG16 model loaded successfully!")
+
+# STEP 5: Freeze all pre-trained layers
+for layer in base_model.layers:
+    layer.trainable = False
+
+print("All VGG16 layers are frozen!")
+
+# STEP 6: Add custom classification layers
+x = Flatten()(base_model.output)
+
+x = Dense(256, activation='relu')(x)
+x = Dropout(0.3)(x)
+
+x = Dense(256, activation='relu')(x)
+x = Dropout(0.3)(x)
+
+predictions = Dense(10, activation='softmax')(x)
+
+# Create the complete model
+model = Model(
+    inputs=base_model.input,
+    outputs=predictions
+)
+
+# STEP 7: Compile the model
+model.compile(
+    optimizer='adam',
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+model.summary()
+
+# STEP 8: Train the model
+history = model.fit(
+    x_train,
+    y_train,
+    batch_size=64,
+    epochs=10,
+    validation_data=(x_test, y_test)
+)
+
+# STEP 9: Fine-tuning the VGG16 model
+
+# Load VGG16 again
+base_model = VGG16(
+    weights='imagenet',
+    include_top=False,
+    input_shape=(32, 32, 3)
+)
+
+# Freeze all layers first
+for layer in base_model.layers:
+    layer.trainable = False
+
+# Unfreeze the last 4 layers
+for layer in base_model.layers[len(base_model.layers) - 4:]:
+    layer.trainable = True
+
+print("Last 4 VGG16 layers are trainable!")
+
+# STEP 10: Add classifier for fine-tuning
+x = Flatten()(base_model.output)
+
+x = Dense(256, activation='relu')(x)
+x = Dropout(0.3)(x)
+
+x = Dense(512, activation='relu')(x)
+x = Dropout(0.3)(x)
+
+predictions = Dense(10, activation='softmax')(x)
+
+# Create fine-tuned model
+model = Model(
+    inputs=base_model.input,
+    outputs=predictions
+)
+
+# STEP 11: Compile fine-tuned model
+model.compile(
+    optimizer=Adam(learning_rate=0.001),
+    loss='categorical_crossentropy',
+    metrics=['accuracy']
+)
+
+# STEP 12: Train the fine-tuned model
+fine_tune_history = model.fit(
+    x_train,
+    y_train,
+    batch_size=64,
+    epochs=10,
+    validation_data=(x_test, y_test)
+)
+
+print("Fine-tuning completed!")
+
+# STEP 13: Predict test images
+predicted_value = model.predict(x_test)
+
+# STEP 14: Display predicted and actual labels
+n = 9
+
+plt.imshow(x_test[n])
+plt.axis('off')
+
+print(
+    "Predicted:",
+    labels[np.argmax(predicted_value[n])]
+)
+
+print(
+    "Actual:",
+    labels[np.argmax(y_test[n])]
+)
+
+plt.show()
+
+# STEP 15: Display another prediction
+n = 5
+
+plt.imshow(x_test[n])
+plt.axis('off')
+
+print(
+    "Predicted:",
+    labels[np.argmax(predicted_value[n])]
+)
+
+print(
+    "Actual:",
+    labels[np.argmax(y_test[n])]
+)
+
+plt.show()
+
+print("\nPractical 6 Completed Successfully!")
